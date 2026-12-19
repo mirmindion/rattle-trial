@@ -1,0 +1,75 @@
+# The measurements: planted bugs, speed and build time. Run by hand once the proofs pass.
+name: results
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  usual-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Planted bugs against the usual tests, JavaScript and Rust
+        run: |
+          mkdir out; node mutants.mjs check; node --version; cargo --version
+          node --test js/test.mjs
+          cargo test -q --manifest-path rust/Cargo.toml
+          for lang in js rust; do for m in $(node mutants.mjs list $lang); do
+            id=${m%%:*}; node mutants.mjs apply "$id" "$lang"
+            if [ $lang = js ]; then node --test js/test.mjs > "out/$lang-$id.txt" 2>&1; ok=$?
+            else cargo test -q --manifest-path rust/Cargo.toml > "out/$lang-$id.txt" 2>&1; ok=$?; fi
+            if [ "$ok" = 0 ]; then v=missed; else v=caught; fi
+            echo "BUG $id $lang $v" | tee -a out/verdicts.txt
+            git checkout -q -- js rust
+          done; done
+        shell: bash --noprofile --norc {0}
+      - uses: actions/upload-artifact@v4
+        with: { name: usual-tests, path: out }
+
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: CS21B043/setup-rattle@12b6a8f410b6f1ac0ed2be0d442db5b492d58d8e
+      - name: Planted bugs against the proofs
+        run: |
+          mkdir out; o="--override_module=rattle=$RATTLE_WORKSPACE"
+          (cd rattle && bazel build "$o" //money //ledger) || exit 1
+          for m in $(node mutants.mjs list rattle); do
+            id=${m%%:*}; c=${m##*:}; node mutants.mjs apply "$id" rattle
+            if (cd rattle && bazel build "$o" "//$c") > "out/rattle-$id.txt" 2>&1; then v=missed; else v=caught; fi
+            echo "BUG $id rattle $v" | tee -a out/verdicts.txt
+            git checkout -q -- rattle
+          done
+        shell: bash --noprofile --norc {0}
+      - uses: actions/upload-artifact@v4
+        with: { name: proofs, path: out }
+
+  speed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: CS21B043/setup-rattle@12b6a8f410b6f1ac0ed2be0d442db5b492d58d8e
+      - name: Build all, then time them one after another on this machine
+        run: |
+          mkdir out; o="--override_module=rattle=$RATTLE_WORKSPACE"
+          now() { date +%s%N; }; ms() { echo $(( ($(now) - $1) / 1000000 )); }
+          lscpu | grep 'Model name'; node --version; cargo --version
+          s=$(now); cargo build -q --release --manifest-path rust/Cargo.toml || exit 1; echo "BUILD rust ms=$(ms $s)" | tee -a out/speed.txt
+          cd rattle
+          bazel build "$o" //bench || exit 1   # fills the cache with the standard library
+          touched() { for f in money ledger; do echo "// build $GITHUB_RUN_ID $1" >> $f/src/lib.rt; done; }
+          touched proved; s=$(now); bazel build "$o" //money //ledger || exit 1; echo "BUILD rattle-proved-two-crates ms=$(ms $s)" | tee -a ../out/speed.txt
+          bazel build "$o" //bench || exit 1
+          cp "$(bazel cquery "$o" --output=files //bench 2>/dev/null | head -1)" ../out/bench-rattle
+          for f in money ledger bench; do sed -i 's/^)$/    proved = False,\n)/' $f/BUILD.bazel; done
+          if bazel build "$o" //bench; then
+            touched unproved; s=$(now); bazel build "$o" //money //ledger && echo "BUILD rattle-unproved-two-crates ms=$(ms $s)" | tee -a ../out/speed.txt
+          fi
+          cd ..; git checkout -q -- rattle
+          for round in 1 2 3; do node js/bench.mjs; rust/target/release/trial; out/bench-rattle; done | tee -a out/speed.txt
+        shell: bash --noprofile --norc {0}
+      - uses: actions/upload-artifact@v4
+        with: { name: speed, path: out }
