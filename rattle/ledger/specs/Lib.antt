@@ -1,0 +1,12 @@
+from Rattle.ledger.types use Refund
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, refl, true, ℕ, ⊤, ◌%◌,
+    ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- The total of the refunds that didn't fail.
+abbrev pub refunded : List Refund → ℕ
+refunded [] = 0
+refunded (r ∷ rest) = cond r.failed 0 r.amount + refunded rest

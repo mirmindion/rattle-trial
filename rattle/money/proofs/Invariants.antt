@@ -1,0 +1,19 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.money.crate.given use parse-given
+from Rattle.money.specs use limit, read
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, refl, true, ℕ, ⊤, ◌%◌,
+    ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub digits-size : ℕ → ℕ
+digits-size n = n
+
+abbrev pub parse {𝓁} : parse-given {𝓁, _}
+parse = record {
+  loop-b = λ now. (read now.phase now.value now.b-iterator ≡ read 0 0 now.text.now) × (now.value ≤ limit) × (now.phase ≤ 4);
+}

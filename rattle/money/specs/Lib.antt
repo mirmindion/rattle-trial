@@ -1,0 +1,20 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, refl, true, ℕ, ⊤, ◌%◌,
+    ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub limit : ℕ
+limit = 9007199254740991
+
+-- What a text means, given the phase and the value so far. A text means an amount if it is
+-- digits, a dot and two digits, and never goes above the limit.
+abbrev pub read : ℕ → ℕ → List ℕ → Option ℕ
+read phase value [] = cond (eqb phase 4) (Some value) None
+read phase value (b ∷ rest) =
+    cond (eqb b 46)
+      (cond (eqb phase 1) (read 2 value rest) None)
+      (cond (ltb b 48 || (ltb 57 b || eqb phase 4)) None
+        (cond (ltb limit (value * 10 + (b - 48))) None
+          (read (cond (ltb phase 2) 1 (phase + 1)) (value * 10 + (b - 48)) rest)))

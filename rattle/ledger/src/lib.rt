@@ -1,0 +1,67 @@
+//! One payment and the refunds made against it. A failed refund gives its amount back.
+#![targets("x86_64-linux")]
+#![total]
+
+use std::marker::Model;
+
+#[derive(Clone, Copy)]
+pub struct Refund {
+    pub amount: u64,
+    pub failed: bool,
+}
+
+// `within` is the claim of this crate: no payment can exist whose refunds exceed it.
+#[derive(Drop)]
+pub struct Payment {
+    paid: u64,
+    refunds: Vec<Refund>,
+    ghost within: { specs.refunded refunds ≤ paid },
+}
+
+impl Model for Payment {
+    ghost Value = { ℕ × List types.Refund };
+    ghost Payment = { λ paid refunds. (paid, refunds) };
+}
+
+impl Payment {
+    pub fn new(paid: u64) -> Payment
+        ensures { result ≡ (paid, []) }
+    {
+        Payment { paid, refunds: Vec::new() }
+    }
+
+    pub fn left(&self) -> u64
+        ensures { result + specs.refunded self.now.1 ≡ self.now.0 }
+    {
+        let mut sum = 0u64;
+        for &r in &self.refunds {
+            if !r.failed {
+                sum += r.amount;
+            }
+        }
+        self.paid - sum
+    }
+
+    pub fn refund(&mut self, amount: u64) -> bool
+        ensures rule { result ≡ true ↔ (1 ≤ amount) × (specs.refunded self.old.1 + amount ≤ self.old.0) }
+        ensures taken { result ≡ true → specs.refunded self.new.1 ≡ specs.refunded self.old.1 + amount }
+        ensures refused { result ≡ false → self.new ≡ self.old }
+        ensures paid { self.new.0 ≡ self.old.0 }
+    {
+        if amount < 1 || amount > self.left() {
+            return false;
+        }
+        self.refunds.push(Refund { amount, failed: false });
+        true
+    }
+
+    pub fn mark_failed(&mut self, i: usize)
+        ensures paid { self.new.0 ≡ self.old.0 }
+        ensures lower { specs.refunded self.new.1 ≤ specs.refunded self.old.1 }
+    {
+        if i < self.refunds.len() {
+            let amount = self.refunds[i].amount;
+            self.refunds[i] = Refund { amount, failed: true };
+        }
+    }
+}

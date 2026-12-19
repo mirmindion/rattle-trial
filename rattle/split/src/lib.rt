@@ -1,0 +1,11 @@
+//! The smallest useful claim: splitting an amount into whole and cents loses nothing.
+
+
+#[total]
+pub fn there_and_back(minor: u64) -> u64
+    ensures { result ≡ minor }
+{
+    let whole = minor / 100;
+    let cents = minor % 100;
+    whole * 100 + cents
+}

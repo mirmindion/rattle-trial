@@ -1,0 +1,41 @@
+# Proves the three Rattle crates and keeps the full output, open goals included.
+name: prove
+on:
+  push:
+    branches: [main]
+    paths: ['rattle/**', '.github/workflows/prove.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: prove
+  cancel-in-progress: false
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: CS21B043/setup-rattle@12b6a8f410b6f1ac0ed2be0d442db5b492d58d8e
+      - name: Prove
+        working-directory: rattle
+        run: |
+          mkdir -p ../out
+          o="--override_module=rattle=$RATTLE_WORKSPACE"
+          failed=0
+          # One build call, so Bazel works on the crates at the same time.
+          bazel build --keep_going "$o" //split //money //ledger > ../out/build.txt 2>&1 || failed=1
+          for c in split money ledger; do
+            if bazel build "$o" "//$c" > /dev/null 2>&1; then
+              echo "$c PROVED" | tee -a ../out/verdicts.txt
+            else
+              echo "$c refused" | tee -a ../out/verdicts.txt
+              bazel run "$o" "//$c:$c.dev" > "../out/$c.dev.txt" 2>&1 || true
+            fi
+          done
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out
+          path: out
