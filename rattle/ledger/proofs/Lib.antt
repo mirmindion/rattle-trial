@@ -16,4 +16,11 @@ pub refunded-append : (xs ys : List Refund) → refunded (xs ++ ys) ≡ refunded
 refunded-append [] ys = grind
 refunded-append (r ∷ xs) ys = grind (refunded-append xs ys)
 
-pub ruleset default_tactic = (auto, append-nil, append_assoc, refunded-append)
+-- Marking any refund as failed never raises the total.
+pub refunded-failing : (rs : List Refund) (i a : ℕ)
+    → refunded (set rs i (record { amount = a; failed = true })) ≤ refunded rs
+refunded-failing [] _ _ = grind
+refunded-failing (r ∷ rs) zero a = grind
+refunded-failing (r ∷ rs) (suc i) a = grind (refunded-failing rs i a)
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, refunded-append, refunded-failing)
